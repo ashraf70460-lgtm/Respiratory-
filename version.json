@@ -1,7 +1,7 @@
 {
-  "appVersion": "4.0.0",
-  "build": "202611301216",
-  "notes": "Updated to GOLD 2027; patient summary, care plan and PDF report",
+  "appVersion": "4.1.0",
+  "build": "202611301419",
+  "notes": "Installable app (desktop, laptop, Android, iPhone) with offline use",
   "guideline": {
     "id": "GOLD-2027",
     "year": 2027,

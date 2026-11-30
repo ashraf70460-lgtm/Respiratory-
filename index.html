@@ -9,7 +9,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="COPD GOLD">
-<meta name="copd-build" content="202611301216">
+<meta name="copd-build" content="202611301419">
+<meta name="application-name" content="COPD GOLD">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/svg+xml" href="/icons/icon.svg">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>COPD GOLD 2027 Assistant</title>
 <style>
 :root{
@@ -390,6 +396,9 @@ main:focus{outline:none}
 #upd-gold{border-color:var(--amber)}
 @media print{#upd-stack{display:none!important}}
 
+.install-btn{background:rgba(255,255,255,.95);color:#0b5f61;border-color:transparent;font-weight:600}.install-btn[hidden]{display:none}
+@media (display-mode: standalone){.top{padding-top:max(env(safe-area-inset-top),8px)}}
+
 </style>
 </head>
 <body>
@@ -398,8 +407,8 @@ main:focus{outline:none}
 <script>
 (function(){
 window.__COPD_LOCAL__ = true;
-window.__COPD_BUILD__ = "202611301216";
-window.__COPD_APP_VERSION__ = "4.0.0";
+window.__COPD_BUILD__ = "202611301419";
+window.__COPD_APP_VERSION__ = "4.1.0";
 window.__COPD_SITE__ = true;
 const __defs = {"public/js/main.js": function (exports, __req) {
 try { exports.route = route; } catch (_) {}
@@ -410,6 +419,7 @@ const { h, mount, toast, icon, clear } = __req("public/js/dom.js");
 const { get, post, setCsrf, onUnauthorized } = __req("public/js/api.js");
 const { lungs } = __req("public/js/viz.js");
 const { startUpdater } = __req("public/js/updater.js");
+const { startInstall, installButton } = __req("public/js/install.js");
 
 const state = { user: null, meta: null, pub: null };
 const can = (perm) => {
@@ -482,7 +492,7 @@ function buildShell() {
         navLink('#/learn', 'cap', 'Learn'), navLink('#/calc', 'calc', 'Calculators'), navLink('#/reference', 'book', 'Reference'), navLink('#/emergency', 'bolt', 'Emergency', 'sos'),
         state.user && can('formulary.write') ? navLink('#/formulary', 'pill', 'Formulary') : null,
         state.user && can('users.manage') ? navLink('#/admin', 'shield', window.__COPD_LOCAL__ ? 'Settings' : 'Admin') : null),
-      h('div', { class: 'who' }, h('button', { class: 'btn ghost sm theme-btn', type: 'button', title: 'Search (/)', 'aria-label': 'Search', onclick: openSearch }, icon('search', 16), h('span', { class: 'theme-l' }, 'Search')), themeToggle(), window.__COPD_LOCAL__ && state.user ? [h('span', { class: 'role' }, state.user.displayName), h('span', { class: 'wm-tag', title: 'Watermark on reports' }, wm)] : state.user ? [h('span', { class: 'wm-tag', title: 'Clinician watermark on reports' }, wm), h('span', { class: 'role' }, `${state.user.displayName} · ${state.user.role}`), h('a', { href: '#/password', class: 'btn ghost sm' }, 'Password'), h('button', { class: 'btn ghost sm', type: 'button', onclick: logout }, icon('out', 16), ' Sign out')] : h('a', { class: 'btn primary sm', href: '#/login' }, 'Sign in'))),
+      h('div', { class: 'who' }, h('button', { class: 'btn ghost sm theme-btn', type: 'button', title: 'Search (/)', 'aria-label': 'Search', onclick: openSearch }, icon('search', 16), h('span', { class: 'theme-l' }, 'Search')), themeToggle(), installButton(), window.__COPD_LOCAL__ && state.user ? [h('span', { class: 'role' }, state.user.displayName), h('span', { class: 'wm-tag', title: 'Watermark on reports' }, wm)] : state.user ? [h('span', { class: 'wm-tag', title: 'Clinician watermark on reports' }, wm), h('span', { class: 'role' }, `${state.user.displayName} · ${state.user.role}`), h('a', { href: '#/password', class: 'btn ghost sm' }, 'Password'), h('button', { class: 'btn ghost sm', type: 'button', onclick: logout }, icon('out', 16), ' Sign out')] : h('a', { class: 'btn primary sm', href: '#/login' }, 'Sign in'))),
     main,
     h('footer', { class: 'foot' }, `Decision support for clinicians — not a substitute for clinical judgment. Based on the GOLD 2027 report ${state.pub?.guideline?.fileVersion || ''} (${state.pub?.guideline?.published || ''}); other guidelines and local content are labelled. ${wm ? '© ' + wm : ''}`));
   mount(document.getElementById('app'), shell);
@@ -538,6 +548,7 @@ async function boot() {
   window.addEventListener('copd:shell', () => { buildShell(); route(); });
   route();
   startUpdater();
+  startInstall();
 }
 boot();
 
@@ -629,6 +640,7 @@ function icon(name, size = 20) {
     pill: 'M8 3a5 5 0 0 1 7 7l-5 5a5 5 0 0 1-7-7zM8 9l5 5',
     gear: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM3 12h3M18 12h3M12 3v3M12 18v3',
     print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M6 14h12v7H6z',
+    down: 'M12 3v12M7 10l5 5 5-5M4 19h16',
     check: 'M4 12l5 5L20 6',
     plus: 'M12 5v14M5 12h14',
     out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
@@ -4985,6 +4997,93 @@ exports.checkForUpdate = checkForUpdate;
 exports.startUpdater = startUpdater;
 exports.updateStatusCard = updateStatusCard;
 },
+"public/js/install.js": function (exports, __req) {
+try { exports.startInstall = startInstall; } catch (_) {}
+try { exports.installButton = installButton; } catch (_) {}
+try { exports.installCard = installCard; } catch (_) {}
+try { exports.isInstalled = isInstalled; } catch (_) {}
+// Installable app (PWA): register the service worker, offer "Install app", explain iPhone/iPad steps.
+const { h, icon, toast } = __req("public/js/dom.js");
+
+const SITE = window.__COPD_SITE__ === true && 'serviceWorker' in navigator && /^https:$|^http:$/.test(location.protocol);
+let deferred = null;
+const subs = new Set();
+const notify = () => subs.forEach((f) => f());
+
+const isInstalled = () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const ua = navigator.userAgent || '';
+const isIos = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isSamsung = /SamsungBrowser/i.test(ua);
+const isFirefoxDesktop = /firefox/i.test(ua) && !/android/i.test(ua);
+const isSafariMac = /^((?!chrome|android|crios|fxios|edg).)*safari/i.test(ua) && !isIos;
+
+function startInstall() {
+  if (!SITE) return;
+  navigator.serviceWorker.register('/sw.js').catch(() => { /* offline support unavailable; the app still works online */ });
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; notify(); });
+  window.addEventListener('appinstalled', () => { deferred = null; notify(); toast('Installed. Open “COPD GOLD” from your home screen, desktop or app list.', 'success'); });
+  window.matchMedia?.('(display-mode: standalone)').addEventListener?.('change', notify);
+}
+
+function steps() {
+  if (isIos) return ['Open this page in Safari.', 'Tap the Share button (square with an arrow).', 'Choose “Add to Home Screen”, then “Add”.'];
+  if (isSafariMac) return ['In Safari choose File > “Add to Dock…” (macOS Sonoma or later).', 'Or open the page in Chrome or Edge and use Install.'];
+  if (isFirefoxDesktop) return ['Firefox on desktop cannot install web apps.', 'Open https://copd-gold2026.vercel.app in Chrome or Edge, then click the install icon in the address bar.'];
+  if (isSamsung) return ['Tap the menu (≡) at the bottom.', 'Choose “Add page to” > “Home screen”.'];
+  return ['Chrome / Edge on a computer: click the install icon at the right of the address bar (a monitor with an arrow), or menu ⋮ > “Cast, save and share” > “Install page as app”.', 'Chrome on Android: menu ⋮ > “Add to Home screen” > “Install”.'];
+}
+
+async function install() {
+  if (deferred) {
+    deferred.prompt();
+    const { outcome } = await deferred.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    deferred = null; notify();
+    if (outcome !== 'accepted') toast('Install cancelled. You can install later from Settings.', 'info');
+    return;
+  }
+  showHelp();
+}
+
+function showHelp() {
+  const old = document.getElementById('install-help'); if (old) old.remove();
+  const close = () => dlg.remove();
+  const dlg = h('div', { id: 'install-help', class: 'modal-back', onclick: (e) => { if (e.target === dlg) close(); } },
+    h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'ih-t' },
+      h('div', { class: 'modal-h' }, h('h3', { id: 'ih-t' }, 'Install COPD GOLD as an app')),
+      h('div', { class: 'modal-b' }, h('ol', null, steps().map((s) => h('li', null, s))),
+        h('p', { class: 'muted small' }, 'The installed app opens in its own window with its own icon, works offline, and updates itself. Your patients stay on this device.')),
+      h('div', { class: 'modal-f' }, h('button', { class: 'btn primary', type: 'button', onclick: close }, 'OK'))));
+  document.body.append(dlg);
+  dlg.querySelector('button')?.focus();
+}
+
+/** Header button: visible only on the website when not yet installed. */
+function installButton() {
+  if (!SITE) return null;
+  const b = h('button', { class: 'btn sm install-btn', type: 'button', title: 'Install as an app', onclick: install }, icon('down', 16), h('span', { class: 'theme-l' }, 'Install app'));
+  const paint = () => { b.hidden = isInstalled(); };
+  subs.add(paint); paint();
+  return b;
+}
+
+/** Card for Settings / Guideline updates. */
+function installCard() {
+  if (!SITE) return null;
+  const body = h('div');
+  const paint = () => body.replaceChildren(...(isInstalled()
+    ? [h('div', { class: 'okbox' }, h('b', null, 'Installed. '), 'You are using the installed app. It works offline and updates itself.')]
+    : [h('p', null, 'Install this app on your computer, laptop, tablet or phone: it gets its own icon and window, opens like any other app and works offline.'),
+      h('ol', { class: 'small' }, steps().map((s) => h('li', null, s))),
+      h('button', { class: 'btn primary', type: 'button', onclick: install }, icon('down', 16), deferred ? ' Install now' : ' Show me how')]));
+  subs.add(paint); paint();
+  return h('section', { class: 'card' }, h('h3', null, 'Install as an app'), body);
+}
+
+exports.startInstall = startInstall;
+exports.installButton = installButton;
+exports.installCard = installCard;
+exports.isInstalled = isInstalled;
+},
 "public/js/views/home.js": function (exports, __req) {
 try { exports.default = home; } catch (_) {}
 const { h, mount, icon } = __req("public/js/dom.js");
@@ -7751,12 +7850,14 @@ const { h, mount } = __req("public/js/dom.js");
 const { learnNav } = __req("public/js/content/index.js");
 const { EDITION, HIGHLIGHTS_2027, HIGHLIGHTS_2026, OUTDATED, COMPARISON, APP_LOG } = __req("public/js/content/updates.js");
 const { updateStatusCard } = __req("public/js/updater.js");
+const { installCard } = __req("public/js/install.js");
 const { sourceChips } = __req("public/js/results.js");
 
 async function updates(root) {
   mount(root, h('div', { class: 'page learn' }, learnNav('updates'),
     h('header', { class: 'learn-hero slim' }, h('div', null, h('h2', null, 'Guidelines, evidence and updates'), h('p', null, `${EDITION.name} ${EDITION.version}, published ${EDITION.published}. Literature: ${EDITION.literature}.`), h('p', null, h('a', { href: EDITION.site, target: '_blank', rel: 'noopener' }, 'GOLD report and pocket guide (goldcopd.org)')))),
     h('div', { class: 'infobox' }, EDITION.note),
+    installCard(),
     updateStatusCard(),
     h('section', { class: 'card' }, h('h3', null, 'What changed in GOLD 2027'), h('ol', null, HIGHLIGHTS_2027.map((x) => h('li', null, x))), sourceChips([{ kind: 'gold', label: 'GOLD 2027, Report highlights', page: 'iv' }])),
     h('details', { class: 'card' }, h('summary', null, h('b', null, 'Earlier: what changed in GOLD 2026')), h('ol', null, HIGHLIGHTS_2026.map((x) => h('li', null, x)))),
@@ -7802,6 +7903,7 @@ try { exports.default = admin; } catch (_) {}
 const { h, mount, modal, toast, fmtDT } = __req("public/js/dom.js");
 const { get, post, put, api, saveBlob } = __req("public/js/api.js");
 const { state } = __req("public/js/main.js");
+const { installCard } = __req("public/js/install.js");
 
 async function admin(root) {
   const LOCAL = !!window.__COPD_LOCAL__;
@@ -7816,7 +7918,7 @@ async function admin(root) {
     mount(body, h('p', { class: 'muted' }, 'Loading…'));
     await { users, settings, audit, backups }[tab](body);
   }
-  mount(root, h('div', { class: 'page' }, h('h2', null, LOCAL ? 'Settings' : 'Administration'), tabs, body));
+  mount(root, h('div', { class: 'page' }, h('h2', null, LOCAL ? 'Settings' : 'Administration'), installCard(), tabs, body));
   await paint();
 }
 
