@@ -1,14 +1,23 @@
-# COPD GOLD 2026 Assistant
+# COPD GOLD 2027 Assistant
 
-GOLD 2026 COPD clinical decision support and consultant learning hub by Dr. Ashraf Ahmed.
+GOLD 2027 COPD clinical decision support and consultant learning hub by Dr. Ashraf Ahmed.
+Live: https://copd-gold2026.vercel.app
 
-- Static single-page app: `index.html` (no server, no build step).
-- All patient data stays in each visitor's own browser (localStorage). Nothing is sent to a server.
-- Every recommendation needs clinician confirmation; sources are labelled with GOLD 2026 page references.
+- Static single-page app: `index.html` (no server, no build step on Vercel).
+- Patient data stays in each visitor's own browser (localStorage). Nothing is sent to a server.
+- Every recommendation needs clinician confirmation; sources carry GOLD 2027 v1.1 page references.
+
+## Patient summary, care plan and PDF
+Each patient chart has **Summary & PDF**: a GOLD 2027 file-completeness check, clinical summary,
+prioritised recommendations, follow-up plan and a printable report (Print > Save as PDF, also on phones).
+
+## Automatic updates
+- `version.json` holds the published build. Open copies of the app check it on opening, every 6 hours and when
+  you return to the app, and reload themselves (saved patients are kept).
+- `.github/workflows/guideline-watch.yml` checks goldcopd.org every Monday. If a newer GOLD report appears it records
+  it in `version.json` (the app shows a banner) and opens a GitHub issue. The clinical rules change only after
+  clinician review: give the new PDF to Claude, review, merge; Vercel republishes automatically.
 
 ## Publish on Vercel
-1. vercel.com → Add New → Project → Import `Respiratory-` from GitHub.
-2. Framework preset: **Other**. Leave Build Command and Output Directory empty.
-3. Deploy. Every push to `main` redeploys automatically.
-
-`vercel.json` adds clean URLs and security headers (CSP, no framing).
+Project `copd-gold2026` is linked to this repo; every push to `main` deploys. Framework preset: Other.
+`vercel.json` adds security headers (CSP, no framing) and no-cache for `version.json`.
