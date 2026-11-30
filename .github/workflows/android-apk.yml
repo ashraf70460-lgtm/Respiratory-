@@ -1,0 +1,76 @@
+name: Android app (APK)
+
+# Builds the installable Android app and publishes it on the Releases page.
+# Direct download link (always the newest build):
+#   https://github.com/ashraf70460-lgtm/Respiratory-/releases/latest/download/COPD-GOLD.apk
+#
+# The app opens https://copd-gold2026.vercel.app full screen, so clinical content updates arrive
+# through Vercel without a new APK. Rebuild only when the Android wrapper itself changes.
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Add the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD (see android/README.md). The same key must sign every version, or phones cannot update the app."
+            exit 1
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/copd-gold.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/copd-gold.keystore" >> "$GITHUB_ENV"
+
+      - name: Version
+        id: ver
+        run: |
+          NAME=$(node -p "require('./version.json').appVersion || '1.0'")
+          echo "APP_VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "APP_VERSION_CODE=$((100 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          echo "tag=android-v$NAME-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../COPD-GOLD.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: COPD GOLD for Android ${{ steps.ver.outputs.name }} (build ${{ github.run_number }})
+          make_latest: true
+          files: COPD-GOLD.apk
+          body: |
+            **Install on Android**
+            1. Open this page on the phone and tap **COPD-GOLD.apk**.
+            2. Open the downloaded file. If asked, allow "Install unknown apps" for your browser or Files app.
+            3. Tap **Install**, then open **COPD GOLD**.
+
+            Updates to the GOLD content arrive automatically; you only reinstall when a new APK is released here (installing over the old one keeps your patients).

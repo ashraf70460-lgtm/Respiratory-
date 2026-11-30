@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Patient records live in the app's web storage; keep them out of cloud backups. -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/" />
+    <exclude domain="database" path="." />
+</full-backup-content>
