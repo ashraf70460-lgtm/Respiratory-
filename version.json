@@ -1,7 +1,7 @@
 {
-  "appVersion": "4.1.0",
-  "build": "202611301419",
-  "notes": "Installable app (desktop, laptop, Android, iPhone) with offline use",
+  "appVersion": "4.2.0",
+  "build": "202612161636",
+  "notes": "Passcode lock and encryption for patient records, backup reminder, backup restore fix, treatment wording fixes",
   "guideline": {
     "id": "GOLD-2027",
     "year": 2027,

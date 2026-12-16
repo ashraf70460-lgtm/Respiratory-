@@ -4,7 +4,12 @@ GOLD 2027 COPD clinical decision support and consultant learning hub by Dr. Ashr
 Live: https://copd-gold2026.vercel.app
 
 - Static single-page app: `index.html` (no server, no build step on Vercel).
-- Patient data stays in each visitor's own browser (localStorage). Nothing is sent to a server.
+- Patient data stays in each visitor's own browser. Nothing is sent to a server.
+- Patient records are encrypted in the browser (AES-GCM, key made from the user's passcode with PBKDF2). The app asks
+  for the passcode when it opens and locks itself after 10 minutes away (15 minutes without use while open).
+  Emergency quick mode, calculators and learning work without the passcode, with no access to patient records.
+- A forgotten passcode cannot be recovered: only a backup file (Settings > Your data & backups) brings records back.
+  Backup files are not encrypted, so keep them somewhere safe. The app reminds you when no backup is 7 days old.
 - Every recommendation needs clinician confirmation; sources carry GOLD 2027 v1.1 page references.
 
 ## Install as an app
@@ -12,7 +17,8 @@ The site is an installable web app (PWA): `manifest.webmanifest`, `sw.js` (offli
 - Windows / Mac / Chromebook (Chrome or Edge): click the install icon in the address bar, or the **Install app** button in the app.
 - Android (Chrome): menu ⋮ > Add to Home screen > Install.
 - iPhone / iPad (Safari): Share > Add to Home Screen.
-- Android app file (APK): download [COPD-GOLD.apk](https://github.com/ashraf70460-lgtm/Respiratory-/releases/latest/download/COPD-GOLD.apk), open it, tap Install. Details in `android/README.md`.
+- Android app file (APK): not published yet. It is built on GitHub once the signing key is set up (steps in
+  `android/README.md`); then it downloads from the repository's Releases page. Until then, use Add to Home screen above.
 
 ## Patient summary, care plan and PDF
 Each patient chart has **Summary & PDF**: a GOLD 2027 file-completeness check, clinical summary,

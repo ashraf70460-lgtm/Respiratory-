@@ -395,6 +395,8 @@ main:focus{outline:none}
 .upd-banner{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--card);color:var(--ink);border:1px solid var(--teal);box-shadow:var(--shadow);font-size:14px}
 #upd-gold{border-color:var(--amber)}
 @media print{#upd-stack{display:none!important}}
+.lock-ov{position:fixed;inset:0;z-index:200;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}.lock-card{max-width:420px;width:100%;text-align:center;display:grid;gap:8px;justify-items:center}.lock-card form{width:100%;text-align:left}
+@media print{.lock-ov{display:none!important}}
 
 .install-btn{background:rgba(255,255,255,.95);color:#0b5f61;border-color:transparent;font-weight:600}.install-btn[hidden]{display:none}
 @media (display-mode: standalone){.top{padding-top:max(env(safe-area-inset-top),8px)}}
@@ -407,8 +409,8 @@ main:focus{outline:none}
 <script>
 (function(){
 window.__COPD_LOCAL__ = true;
-window.__COPD_BUILD__ = "202611301419";
-window.__COPD_APP_VERSION__ = "4.1.0";
+window.__COPD_BUILD__ = "202612161636";
+window.__COPD_APP_VERSION__ = "4.2.0";
 window.__COPD_SITE__ = true;
 const __defs = {"public/js/main.js": function (exports, __req) {
 try { exports.route = route; } catch (_) {}
@@ -492,7 +494,7 @@ function buildShell() {
         navLink('#/learn', 'cap', 'Learn'), navLink('#/calc', 'calc', 'Calculators'), navLink('#/reference', 'book', 'Reference'), navLink('#/emergency', 'bolt', 'Emergency', 'sos'),
         state.user && can('formulary.write') ? navLink('#/formulary', 'pill', 'Formulary') : null,
         state.user && can('users.manage') ? navLink('#/admin', 'shield', window.__COPD_LOCAL__ ? 'Settings' : 'Admin') : null),
-      h('div', { class: 'who' }, h('button', { class: 'btn ghost sm theme-btn', type: 'button', title: 'Search (/)', 'aria-label': 'Search', onclick: openSearch }, icon('search', 16), h('span', { class: 'theme-l' }, 'Search')), themeToggle(), installButton(), window.__COPD_LOCAL__ && state.user ? [h('span', { class: 'role' }, state.user.displayName), h('span', { class: 'wm-tag', title: 'Watermark on reports' }, wm)] : state.user ? [h('span', { class: 'wm-tag', title: 'Clinician watermark on reports' }, wm), h('span', { class: 'role' }, `${state.user.displayName} · ${state.user.role}`), h('a', { href: '#/password', class: 'btn ghost sm' }, 'Password'), h('button', { class: 'btn ghost sm', type: 'button', onclick: logout }, icon('out', 16), ' Sign out')] : h('a', { class: 'btn primary sm', href: '#/login' }, 'Sign in'))),
+      h('div', { class: 'who' }, window.__COPD_LOCAL__ && state.user ? __req("public/js/lock.js").lockButton() : null, h('button', { class: 'btn ghost sm theme-btn', type: 'button', title: 'Search (/)', 'aria-label': 'Search', onclick: openSearch }, icon('search', 16), h('span', { class: 'theme-l' }, 'Search')), themeToggle(), installButton(), window.__COPD_LOCAL__ && state.user ? [h('span', { class: 'role' }, state.user.displayName), h('span', { class: 'wm-tag', title: 'Watermark on reports' }, wm)] : state.user ? [h('span', { class: 'wm-tag', title: 'Clinician watermark on reports' }, wm), h('span', { class: 'role' }, `${state.user.displayName} · ${state.user.role}`), h('a', { href: '#/password', class: 'btn ghost sm' }, 'Password'), h('button', { class: 'btn ghost sm', type: 'button', onclick: logout }, icon('out', 16), ' Sign out')] : h('a', { class: 'btn primary sm', href: '#/login' }, 'Sign in'))),
     main,
     h('footer', { class: 'foot' }, `Decision support for clinicians — not a substitute for clinical judgment. Based on the GOLD 2027 report ${state.pub?.guideline?.fileVersion || ''} (${state.pub?.guideline?.published || ''}); other guidelines and local content are labelled. ${wm ? '© ' + wm : ''}`));
   mount(document.getElementById('app'), shell);
@@ -542,8 +544,12 @@ async function boot() {
   if ('serviceWorker' in navigator && !window.__COPD_LOCAL__) navigator.serviceWorker.register('/sw.js').catch(() => {});
   onUnauthorized(() => { if (state.user) { toast('Your session ended. Please sign in again.', 'error'); } state.user = null; setCsrf(''); buildShell(); location.hash = '#/login'; });
   try { state.pub = await get('/api/public', { quiet: true }); } catch { state.pub = { offline: true, appName: 'COPD Clinical Management', watermark: 'Dr. Ashraf Ahmed' }; }
-  try { const me = await get('/api/me', { quiet: true }); await afterLogin(me.user, me.csrf); } catch { /* not signed in */ }
+  const lock = window.__COPD_LOCAL__ ? __req("public/js/lock.js") : null;
+  const lockMode = lock ? await lock.gate(document.getElementById('app')) : 'n/a';
+  try { state.pub = await get('/api/public', { quiet: true }); } catch { /* keep the earlier copy */ }
+  if (lockMode !== 'locked') { try { const me = await get('/api/me', { quiet: true }); await afterLogin(me.user, me.csrf); } catch { /* not signed in */ } }
   buildShell();
+  if (lockMode === 'unlocked') { lock.startIdleLock(); lock.backupReminder(); }
   window.addEventListener('hashchange', route);
   window.addEventListener('copd:shell', () => { buildShell(); route(); });
   route();
@@ -674,6 +680,163 @@ exports.fmtDate = fmtDate;
 exports.fmtDT = fmtDT;
 exports.ageFrom = ageFrom;
 },
+"public/js/lock.js": function (exports, __req) {
+try { exports.gate = gate; } catch (_) {}
+try { exports.lockButton = lockButton; } catch (_) {}
+try { exports.startIdleLock = startIdleLock; } catch (_) {}
+try { exports.backupReminder = backupReminder; } catch (_) {}
+try { exports.passcodeCard = passcodeCard; } catch (_) {}
+// Passcode lock for the browser edition. Patient records are encrypted in this browser and need the passcode to open.
+const { h, mount, icon, toast } = __req("public/js/dom.js");
+const L = __req("public/js/localapi.js");
+const { api, saveBlob } = __req("public/js/api.js");
+const { lungs } = __req("public/js/viz.js");
+
+const MIN = 6;
+const field = (id, label, ac) => h('div', { class: 'field' }, h('label', { class: 'lbl', for: id }, label), h('input', { id, name: id, type: 'password', autocomplete: ac, required: true, minlength: String(MIN) }));
+const busy = () => /#\/patients\/\d+\/new\//.test(location.hash) || !!document.querySelector('.modal');
+const backupName = () => `copd-backup-${new Date().toISOString().slice(0, 10)}.json`;
+
+function frame(root, done, ...content) {
+  const toTools = (hash) => (e) => { e.preventDefault(); L.enterLockedMode(); location.hash = hash; done('locked'); };
+  mount(root, h('div', { class: 'authwrap' },
+    h('div', { class: 'hero' }, lungs({ size: 110 }), h('h1', null, 'COPD Clinical Management'),
+      h('p', null, 'Patient records on this device are encrypted and open only with your passcode.'),
+      h('a', { class: 'btn sos lg', href: '#/emergency', onclick: toTools('#/emergency') }, 'Emergency quick mode (no patient records)'),
+      h('a', { class: 'btn ghost', href: '#/calc', onclick: toTools('#/calc') }, 'Calculators and learning')),
+    h('div', { class: 'card' }, ...content)));
+  root.querySelector('input')?.focus();
+}
+
+function unlockScreen(root, done) {
+  const err = h('div', { class: 'redbox', hidden: true, role: 'alert' });
+  let fails = 0, waitUntil = 0;
+  const btn = h('button', { class: 'btn primary lg', type: 'submit' }, icon('shield', 18), ' Unlock');
+  const form = h('form', { class: 'authform', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    if (Date.now() < waitUntil) { err.hidden = false; err.textContent = `Too many wrong tries. Wait ${Math.ceil((waitUntil - Date.now()) / 1000)} seconds.`; return; }
+    btn.disabled = true; btn.lastChild.textContent = ' Unlocking…';
+    const ok = await L.unlock(form.querySelector('#passcode').value);
+    btn.disabled = false; btn.lastChild.textContent = ' Unlock';
+    if (ok) return done('unlocked');
+    fails++; if (fails >= 5) { waitUntil = Date.now() + 30000; fails = 0; }
+    err.hidden = false; err.textContent = 'That passcode is not right.'; form.querySelector('#passcode').select();
+  } }, h('h2', null, 'Unlock patient records'), field('passcode', 'Passcode', 'current-password'), err, btn);
+  const confirmInp = h('input', { id: 'eraseword', type: 'text', autocomplete: 'off', placeholder: 'ERASE' });
+  const forgot = h('details', { class: 'muted' }, h('summary', null, 'Forgot the passcode?'),
+    h('p', null, 'The records are encrypted with the passcode, so nobody can recover them without it. You can erase the records on this device and then restore your latest backup file in Settings > Your data & backups.'),
+    h('div', { class: 'field' }, h('label', { class: 'lbl', for: 'eraseword' }, 'Type ERASE to confirm'), confirmInp),
+    h('button', { class: 'btn sos', type: 'button', onclick: () => { if (confirmInp.value.trim() !== 'ERASE') return toast('Type ERASE to confirm.', 'error'); L.eraseAll(); location.reload(); } }, 'Erase records on this device'));
+  frame(root, done, form, forgot);
+}
+
+function setupScreen(root, status, done) {
+  const err = h('div', { class: 'redbox', hidden: true, role: 'alert' });
+  const plain = status === 'plain';
+  const form = h('form', { class: 'authform', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const a = form.querySelector('#newpass').value, b = form.querySelector('#newpass2').value;
+    if (a.length < MIN) { err.hidden = false; err.textContent = `Use at least ${MIN} characters.`; return; }
+    if (a !== b) { err.hidden = false; err.textContent = 'The two passcodes are not the same.'; return; }
+    try { await L.setPasscode(a); toast('Passcode set. Patient records are now encrypted on this device.', 'success'); done('unlocked'); }
+    catch (ex) { err.hidden = false; err.textContent = ex.message || String(ex); }
+  } },
+    h('h2', null, 'Set a passcode'),
+    h('p', null, plain ? 'Your patient records in this browser are not protected yet. A passcode encrypts them, and the app asks for it each time it opens.' : 'Choose a passcode to protect the patient records you keep in this browser. The app asks for it each time it opens.'),
+    plain ? h('div', { class: 'ambbox' }, h('p', null, 'First, save a backup file of your current records and keep it somewhere private.'),
+      h('button', { class: 'btn', type: 'button', onclick: async () => { const t = L.plainBackup(); if (!t) return; await saveBlob(new Blob([t], { type: 'application/json' }), backupName()); toast('Backup file ready.', 'success'); } }, 'Save backup file')) : null,
+    field('newpass', `New passcode (at least ${MIN} characters)`, 'new-password'), field('newpass2', 'Repeat the passcode', 'new-password'),
+    h('p', { class: 'muted small' }, 'If you forget the passcode, the records cannot be recovered. Only a backup file can bring them back.'),
+    err, h('button', { class: 'btn primary lg', type: 'submit' }, 'Set passcode'));
+  frame(root, done, form);
+}
+
+/** Runs before the app starts. Resolves 'unlocked' or 'locked' (tools without patient records). */
+function gate(root) {
+  return new Promise((resolve) => {
+    (async () => {
+      const st = L.lockStatus();
+      if (st === 'encrypted') { if (await L.tryResume()) return resolve('unlocked'); return unlockScreen(root, resolve); }
+      return setupScreen(root, st, resolve);
+    })().catch((e) => { console.error(e); L.enterLockedMode(); resolve('locked'); });
+  });
+}
+
+function lockButton() {
+  return h('button', { class: 'btn ghost sm theme-btn', type: 'button', title: 'Lock patient records', 'aria-label': 'Lock', onclick: async () => { await L.lockNow(); location.hash = '#/'; location.reload(); } }, icon('shield', 16), h('span', { class: 'theme-l' }, 'Lock'));
+}
+
+/** Covers the screen after time away; the page underneath (and any unsaved form) is kept. */
+function screenLock() {
+  if (document.getElementById('lock-ov')) return;
+  const app = document.getElementById('app'); app?.setAttribute('inert', ''); app?.setAttribute('aria-hidden', 'true');
+  const err = h('div', { class: 'redbox', hidden: true, role: 'alert' });
+  let fails = 0, waitUntil = 0;
+  const ov = h('div', { id: 'lock-ov', class: 'lock-ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Locked' }, h('div', { class: 'card lock-card' },
+    lungs({ size: 70 }), h('h2', null, 'Locked'), h('p', { class: 'muted' }, 'Enter your passcode to continue.'),
+    h('form', { class: 'authform', onsubmit: async (e) => {
+      e.preventDefault(); err.hidden = true;
+      if (Date.now() < waitUntil) { err.hidden = false; err.textContent = 'Too many wrong tries. Wait a moment.'; return; }
+      if (await L.checkPasscode(ov.querySelector('#ovpass').value)) { app?.removeAttribute('inert'); app?.removeAttribute('aria-hidden'); ov.remove(); L.touch(); return; }
+      fails++; if (fails >= 5) { waitUntil = Date.now() + 30000; fails = 0; }
+      err.hidden = false; err.textContent = 'That passcode is not right.';
+    } }, field('ovpass', 'Passcode', 'current-password'), err, h('button', { class: 'btn primary lg', type: 'submit' }, 'Unlock'))));
+  document.body.append(ov); ov.querySelector('input').focus();
+}
+
+function startIdleLock() {
+  let hiddenAt = 0;
+  const lockAway = () => { if (busy()) screenLock(); else L.lockNow().then(() => location.reload()); };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    if (hiddenAt && Date.now() - hiddenAt > L.IDLE_MS && !document.getElementById('lock-ov')) lockAway();
+    hiddenAt = 0;
+  });
+  ['pointerdown', 'keydown', 'touchstart'].forEach((t) => document.addEventListener(t, () => { if (!document.getElementById('lock-ov')) L.touch(); }, { passive: true }));
+  setInterval(() => { if (document.visibilityState === 'visible' && !document.getElementById('lock-ov') && Date.now() - L.lastActive() > 15 * 60000) lockAway(); }, 60000);
+}
+
+async function saveBackupNow() {
+  const r = await api('GET', '/api/db/export', undefined, { raw: true });
+  await saveBlob(await r.blob(), backupName());
+  toast('Backup file ready. Keep it somewhere private: backup files are not encrypted.', 'success');
+}
+
+/** Reminds once per opening when there are patients and no backup in the last 7 days. */
+function backupReminder() {
+  const b = L.backupInfo(); if (!b || !b.patients) return;
+  const days = b.lastBackupAt ? Math.floor((Date.now() - Date.parse(b.lastBackupAt)) / 86400000) : null;
+  if (days !== null && days < 7) return;
+  if (document.getElementById('bk-remind')) return;
+  const el = h('div', { id: 'bk-remind', class: 'upd-banner', role: 'status' }, icon('shield', 18),
+    h('span', { class: 'grow' }, days === null ? `You have ${b.patients} patient(s) saved only on this device and no backup file yet.` : `Your last backup file was ${days} days ago. Patient records live only on this device.`),
+    h('button', { class: 'btn sm primary', type: 'button', onclick: async () => { await saveBackupNow(); el.remove(); } }, 'Save backup now'),
+    h('button', { class: 'btn sm ghost', type: 'button', 'aria-label': 'Dismiss', onclick: () => el.remove() }, '×'));
+  let stack = document.getElementById('upd-stack');
+  if (!stack) { stack = h('div', { id: 'upd-stack' }); document.body.append(stack); }
+  stack.append(el);
+}
+
+function passcodeCard() {
+  const err = h('div', { class: 'redbox', hidden: true, role: 'alert' });
+  const form = h('form', { class: 'grid', onsubmit: async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const o = form.querySelector('#oldpass').value, a = form.querySelector('#chpass').value, b = form.querySelector('#chpass2').value;
+    if (a.length < MIN) { err.hidden = false; err.textContent = `Use at least ${MIN} characters.`; return; }
+    if (a !== b) { err.hidden = false; err.textContent = 'The two new passcodes are not the same.'; return; }
+    if (await L.changePasscode(o, a)) { form.reset(); toast('Passcode changed.', 'success'); } else { err.hidden = false; err.textContent = 'The current passcode is not right.'; }
+  } }, field('oldpass', 'Current passcode', 'current-password'), field('chpass', `New passcode (at least ${MIN} characters)`, 'new-password'), field('chpass2', 'Repeat the new passcode', 'new-password'), err,
+    h('div', null, h('button', { class: 'btn', type: 'submit' }, 'Change passcode')));
+  return h('div', { class: 'card' }, h('h3', null, 'Passcode'), h('p', { class: 'muted' }, 'Records are encrypted with your passcode. The app locks when you press Lock, after 10 minutes away from it, or after 15 minutes without use.'), form);
+}
+
+exports.gate = gate;
+exports.lockButton = lockButton;
+exports.startIdleLock = startIdleLock;
+exports.backupReminder = backupReminder;
+exports.passcodeCard = passcodeCard;
+exports.saveBackupNow = saveBackupNow;
+},
 "public/js/api.js": function (exports, __req) {
 try { exports.api = api; } catch (_) {}
 try { exports.saveBlob = saveBlob; } catch (_) {}
@@ -738,7 +901,8 @@ exports.del = del;
 try { exports.localFetch = localFetch; } catch (_) {}
 try { exports.storageOk = storageOk; } catch (_) {}
 // In-browser backend used by the Artifact edition. Same routes and rules as server/app.js, but data stays in this browser.
-// Honest limits: browser storage is NOT encrypted, and sign-in here is an app lock, not protection against someone with the device.
+// Patient records are stored encrypted (AES-GCM, key derived from the user's passcode with PBKDF2-SHA256).
+// Nothing is read from or written to storage until the passcode unlocks it. A forgotten passcode cannot be recovered.
 const { evaluate, KIND_LIST, MODULES } = __req("src/rules/index.js");
 const { RULES_VERSION, GUIDELINE, SOURCES, MMRC_TEXT, CAT_ITEMS } = __req("src/rules/guideline.js");
 const { DRUGS } = __req("src/rules/drugs.js");
@@ -762,15 +926,102 @@ const now = () => new Date().toISOString();
 const empty = () => ({ v: 1, seq: { user: 0, patient: 0, enc: 0, audit: 0 }, users: [], patients: [], encs: [], audit: [], settings: { clinicianName: 'Dr. Ashraf Ahmed', watermark: 'Ashraf Ahmed', appName: 'COPD Clinical Management & Follow-up', clinicName: '', formulary: '{}', acceleratedFev1MlPerYear: '', idleMinutes: '30' } });
 
 let db = null, persistOk = true;
+/* ---- encryption at rest + passcode lock ---- */
+const ENC_TAG = 'copd-aesgcm-v1';
+const KDF_ITER = 310000;
+const SKEY = 'copd.unlock';            // this tab only: lets a reload (e.g. an app update) skip the passcode for a short time
+const IDLE_MS = 10 * 60000;            // after 10 minutes without use the passcode is needed again
+const LK = { key: null, raw: null, salt: null, iter: KDF_ITER, locked: true, lastActive: Date.now(), lastWrite: 0 };
+const readStored = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+function envelope(raw) { try { const o = JSON.parse(raw); return o && o.enc === ENC_TAG ? o : null; } catch { return null; } }
+/** 'none' (nothing saved yet) | 'plain' (saved before the lock existed) | 'encrypted' */
+function lockStatus() { const raw = readStored(); if (!raw) return 'none'; return envelope(raw) ? 'encrypted' : 'plain'; }
+function b64big(buf) { const u = new Uint8Array(buf); let out = ''; for (let i = 0; i < u.length; i += 0x8000) out += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(out); }
+async function deriveRaw(pass, salt, iter) {
+  const k = await crypto.subtle.importKey('raw', enc.encode(String(pass)), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: iter }, k, 256));
+}
+const aesKey = (raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+async function openEnvelope(env, key) {
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(env.iv) }, key, unb64(env.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function sealText(text) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, LK.key, enc.encode(text));
+  return JSON.stringify({ enc: ENC_TAG, kdf: 'PBKDF2-SHA256', iter: LK.iter, salt: b64(LK.salt), iv: b64(iv), ct: b64big(ct) });
+}
+function remember() {
+  try { sessionStorage.setItem(SKEY, JSON.stringify({ k: b64(LK.raw), salt: b64(LK.salt), at: LK.lastActive })); } catch { /* ignore */ }
+}
+function forget() { try { sessionStorage.removeItem(SKEY); } catch { /* ignore */ } }
+function touch() {
+  LK.lastActive = Date.now();
+  if (!LK.locked && LK.raw && LK.lastActive - LK.lastWrite > 30000) { LK.lastWrite = LK.lastActive; remember(); }
+}
+const lastActive = () => LK.lastActive;
+async function useKey(raw, salt, iter, data) {
+  LK.raw = raw; LK.salt = salt; LK.iter = iter; LK.key = await aesKey(raw); LK.locked = false; db = data; LK.lastActive = Date.now(); remember();
+  try { navigator.storage?.persist?.(); } catch { /* ignore */ }
+}
+/** Reopen without the passcode after a reload in the same tab, if it was in use in the last 10 minutes. */
+async function tryResume() {
+  const env = envelope(readStored()); if (!env) return false;
+  let s = null; try { s = JSON.parse(sessionStorage.getItem(SKEY) || 'null'); } catch { s = null; }
+  if (!s || s.salt !== env.salt || !(Date.now() - (s.at || 0) < IDLE_MS)) { forget(); return false; }
+  try { const raw = unb64(s.k); const data = await openEnvelope(env, await aesKey(raw)); await useKey(raw, unb64(env.salt), env.iter, data); return true; } catch { forget(); return false; }
+}
+async function unlock(pass) {
+  const env = envelope(readStored()); if (!env) return false;
+  try { const raw = await deriveRaw(pass, unb64(env.salt), env.iter); const data = await openEnvelope(env, await aesKey(raw)); await useKey(raw, unb64(env.salt), env.iter, data); return true; } catch { return false; }
+}
+/** Check the passcode without changing anything (screen lock). */
+async function checkPasscode(pass) {
+  const env = envelope(readStored()); if (!env) return false;
+  try { await openEnvelope(env, await aesKey(await deriveRaw(pass, unb64(env.salt), env.iter))); return true; } catch { return false; }
+}
+/** First passcode: encrypts the records already in this browser (if any). */
+async function setPasscode(pass) {
+  if (lockStatus() === 'encrypted') throw new Error('A passcode is already set.');
+  const raw = readStored(); let data = null;
+  if (raw) { data = JSON.parse(raw); if (!data || data.v !== 1) throw new Error('The saved data could not be read.'); }
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  await useKey(await deriveRaw(pass, salt, KDF_ITER), salt, KDF_ITER, data || empty());
+  localStorage.setItem(KEY, await sealText(JSON.stringify(db))); persistOk = true;
+}
+async function changePasscode(oldPass, newPass) {
+  if (LK.locked || !(await checkPasscode(oldPass))) return false;
+  await flush();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  await useKey(await deriveRaw(newPass, salt, KDF_ITER), salt, KDF_ITER, db);
+  localStorage.setItem(KEY, await sealText(JSON.stringify(db))); persistOk = true;
+  return true;
+}
+/** Backup of records saved before the lock existed (same format as "Save backup file"). */
+function plainBackup() { const raw = readStored(); if (!raw || envelope(raw)) return null; return JSON.stringify({ app: 'copd-gold2026-artifact', exportedAt: now(), data: JSON.parse(raw) }); }
+/** Without the passcode: nothing is read or saved; only the tools that need no patient records work. */
+function enterLockedMode() { LK.locked = true; db = empty(); }
+async function lockNow() { await flush(); forget(); LK.locked = true; LK.key = null; LK.raw = null; }
+function eraseAll() { forget(); try { localStorage.removeItem(KEY); } catch { /* ignore */ } db = null; LK.locked = true; }
+function backupInfo() {
+  if (LK.locked || !db) return null;
+  return { patients: db.patients.filter((x) => !x.demo && !x.archived).length, lastBackupAt: db.settings.lastBackupAt || null };
+}
 function load() {
   if (db) return db;
-  try { const raw = localStorage.getItem(KEY); if (raw) db = JSON.parse(raw); } catch { /* unavailable */ }
-  db ||= empty();
+  db = empty(); // locked: an empty in-memory copy that is never saved
   return db;
 }
+let wq = Promise.resolve(), dirty = false;
 function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(db)); persistOk = true; } catch { persistOk = false; }
+  if (LK.locked || !LK.key || !db) return;
+  dirty = true;
+  wq = wq.then(async () => {
+    if (!dirty) return; dirty = false;
+    try { localStorage.setItem(KEY, await sealText(JSON.stringify(db))); persistOk = true; } catch { persistOk = false; }
+  });
 }
+const flush = () => wq;
 const storageOk = () => persistOk;
 
 /* ---- crypto helpers ---- */
@@ -829,7 +1080,7 @@ function implicitUser() {
   return { id: u.id, username: u.username, displayName: u.display_name, role: 'admin', mustChange: false };
 }
 // No sign-in in the browser edition: one clinician per browser.
-function requireUser() { return implicitUser(); }
+function requireUser() { if (LK.locked) throw new HttpError(401, 'Patient records are locked'); return implicitUser(); }
 function requireUserWithLogin(perm) {
   const d = load();
   const t = Date.now();
@@ -1094,14 +1345,14 @@ async function route(method, url, b) {
   }
   if (p === '/api/audit/verify' && method === 'GET') { requireUser('audit.read'); return [200, await verifyChain()]; }
   // browser edition: whole-database backup file instead of server backups
-  if (p === '/api/db/export' && method === 'GET') { requireUser('backup'); await log(u, 'backup.export', 'backup'); return [200, JSON.stringify({ app: 'copd-gold2026-artifact', exportedAt: now(), data: d }), 'application/json']; }
+  if (p === '/api/db/export' && method === 'GET') { requireUser('backup'); d.settings.lastBackupAt = now(); await log(u, 'backup.export', 'backup'); return [200, JSON.stringify({ app: 'copd-gold2026-artifact', exportedAt: now(), data: d }), 'application/json']; }
   if (p === '/api/db/import' && method === 'POST') {
     requireUser('backup');
     const nd = b?.data; if (!nd || nd.v !== 1 || !Array.isArray(nd.users) || !Array.isArray(nd.patients) || !Array.isArray(nd.encs)) throw bad('This file is not a backup from this application.');
     db = nd; await log(u, 'backup.import', 'backup', null, { patients: nd.patients.length });
     return [200, { ok: true, patients: nd.patients.length }];
   }
-  if (p === '/api/db/status' && method === 'GET') { requireUser('backup'); return [200, { persisted: persistOk, patients: d.patients.length, encounters: d.encs.length, bytes: JSON.stringify(d).length }]; }
+  if (p === '/api/db/status' && method === 'GET') { requireUser('backup'); return [200, { encrypted: !!LK.key, lastBackupAt: d.settings.lastBackupAt || null, persisted: persistOk, patients: d.patients.length, encounters: d.encs.length, bytes: JSON.stringify(d).length }]; }
   if (p === '/api/demo/seed' && method === 'POST') {
     requireUser('settings.write');
     if (d.patients.some((x) => x.demo)) throw new HttpError(409, 'Demo patients are already loaded');
@@ -1140,12 +1391,13 @@ async function localFetch(method, path, body) {
     if (e instanceof HttpError) { status = e.status; payload = { error: e.message, ...(e.extra || {}) }; save(); }
     else { console.error(e); status = 500; payload = { error: 'Internal error' }; }
   }
-  const text = type === 'application/json' ? JSON.stringify(payload) : payload;
+  const text = typeof payload === 'string' ? payload : JSON.stringify(payload); // routes that build their own file text pass it through unchanged
   return new Response(text, { status, headers: { 'content-type': type + '; charset=utf-8' } });
 }
 
 exports.localFetch = localFetch;
 exports.storageOk = storageOk;
+Object.assign(exports, { lockStatus, tryResume, unlock, checkPasscode, setPasscode, changePasscode, plainBackup, enterLockedMode, lockNow, eraseAll, backupInfo, touch, lastActive, flush, IDLE_MS });
 },
 "src/rules/index.js": function (exports, __req) {
 try { exports.evaluate = evaluate; } catch (_) {}
@@ -2127,17 +2379,17 @@ function followUpTreatment(input = {}) {
     const biologic = () => {
       const crit = (mod || 0) >= 2 || (sev || 0) >= 1;
       const eosOk = eos === null ? null : eos >= T.eosHigh;
-      const el = eosOk === null ? null : crit && eosOk;
+      const el = eosOk;
       return rec('BIOLOGIC', 'Consider a biologic (eosinophils ≥ 300): dupilumab (if chronic bronchitis) or mepolizumab (with or without chronic bronchitis)', 'option', S.biologics, {
         eligible: el,
-        why: `Fig 3.9 requires 2 moderate or 1 severe exacerbation AND blood eosinophils ≥ 300 on triple therapy. Exacerbations: ${crit ? 'criterion met' : 'criterion not met'}; eosinophils ${eos === null ? 'not recorded' : Math.round(eos) + ' cells/µL'}.`,
+        why: `GOLD (Fig 3.9, 3.11) considers a biologic for exacerbations on triple therapy with blood eosinophils ≥ 300. The exacerbation count used here (≥ 2 moderate or ≥ 1 severe in the past year) is the entry criterion of the trials, not a GOLD threshold. Exacerbations: ${crit ? 'trial criterion met' : 'trial criterion not met'}; eosinophils ${eos === null ? 'not recorded' : Math.round(eos) + ' cells/µL'}.`,
         detail: ['Dupilumab trials (BOREAS, NOTUS): post-BD FEV1 30-70%, chronic bronchitis, eos ≥ 300, despite triple therapy.', 'Mepolizumab trials (METREO/METREX/MATINEE): post-BD FEV1 20-80%, eos ≥ 150-300 criteria, with or without chronic bronchitis (Fig 3.11).', 'Specialist initiation.'],
       });
     };
 
     if (cur === 'LAMA' || cur === 'LABA') {
       if (eos === null) { needEos(); R('LABA+LAMA', 'Escalate to LABA + LAMA (if eosinophils < 300)', 'guideline', S.followTx); R('LABA+LAMA+ICS', 'Escalate to LABA + LAMA + ICS (if eosinophils ≥ 300)', 'guideline', S.followTx, { icsContaining: true }); }
-      else if (eos >= T.eosHigh) R('LABA+LAMA+ICS', 'Escalate to LABA + LAMA + ICS', 'guideline', S.followTx, { icsContaining: true, why: `Eosinophils ${Math.round(eos)} cells/µL (≥ 300), Fig 3.9` });
+      else if (eos >= T.eosHigh) { R('LABA+LAMA+ICS', 'Consider escalating to LABA + LAMA + ICS', 'guideline', S.followTx, { icsContaining: true, why: `Eosinophils ${Math.round(eos)} cells/µL (≥ 300): GOLD suggests considering LABA + LAMA + ICS (Fig 3.9)` }); R('LABA+LAMA', 'Or escalate to LABA + LAMA', 'guideline', S.followTx, { why: 'The other follow-up option in Fig 3.9; choose with the patient' }); }
       else R('LABA+LAMA', 'Escalate to LABA + LAMA', 'guideline', S.followTx, { why: `Eosinophils ${Math.round(eos)} cells/µL (< 300), Fig 3.9` });
     } else if (cur === 'LABA+LAMA') {
       if (eos === null) { needEos(); R('LABA+LAMA+ICS', 'Escalate to LABA + LAMA + ICS (if eosinophils ≥ 100)', 'guideline', S.followTx, { icsContaining: true }); recs.push(roflu(), azith()); }
@@ -7960,10 +8212,11 @@ async function localBackups(body) {
   const file = h('input', { type: 'file', accept: 'application/json,.json', id: 'impfile' });
   mount(body,
     h('div', { class: st.persisted ? 'okbox' : 'redbox', role: 'status' }, st.persisted ? `Saved in this browser: ${st.patients} patient(s), ${st.encounters} record(s), about ${Math.round(st.bytes / 1024)} KB.` : 'This browser is not keeping data between visits (private window or blocked storage). Save a backup file before closing the page.'),
-    h('p', { class: 'muted' }, 'Data lives only in this browser on this device. It is not encrypted and is not shared with other devices or people. Clearing site data deletes it, so save a backup file regularly and keep it somewhere safe.'),
-    h('div', { class: 'wbar' }, h('button', { class: 'btn primary', type: 'button', onclick: async () => { const r = await api('GET', '/api/db/export', undefined, { raw: true }); await saveBlob(await r.blob(), `copd-backup-${new Date().toISOString().slice(0, 10)}.json`); toast('Backup file ready.', 'success'); } }, 'Save backup file')),
+    h('p', { class: 'muted' }, `Data lives only in this browser on this device, encrypted with your passcode, and is not shared with other devices or people. Clearing site data deletes it, so save a backup file regularly. Backup files are not encrypted: keep them somewhere private. Last backup file: ${st.lastBackupAt ? fmtDT(st.lastBackupAt) : 'none yet'}.`),
+    h('div', { class: 'wbar' }, h('button', { class: 'btn primary', type: 'button', onclick: async () => { await __req("public/js/lock.js").saveBackupNow(); backups(body); } }, 'Save backup file')),
+    __req("public/js/lock.js").passcodeCard(),
     h('div', { class: 'card' }, h('h3', null, 'Restore from a backup file'), h('p', { class: 'muted' }, 'Replaces everything in this browser with the contents of the backup file.'), h('div', { class: 'field' }, h('label', { class: 'lbl', for: 'impfile' }, 'Backup file'), file),
-      h('button', { class: 'btn', type: 'button', onclick: async () => { const f = file.files[0]; if (!f) return toast('Choose a backup file first.', 'error'); try { const j = JSON.parse(await f.text()); await post('/api/db/import', { data: j.data }, { quiet: true }); toast('Backup restored.', 'success'); backups(body); } catch (e) { toast(e.message || 'Could not read that file', 'error'); } } }, 'Restore')));
+      h('button', { class: 'btn', type: 'button', onclick: async () => { const f = file.files[0]; if (!f) return toast('Choose a backup file first.', 'error'); try { let j = JSON.parse(await f.text()); if (typeof j === 'string') j = JSON.parse(j); /* backup files from versions before 4.2 were saved twice-encoded */ await post('/api/db/import', { data: j.data }, { quiet: true }); toast('Backup restored.', 'success'); backups(body); } catch (e) { toast(e.message || 'Could not read that file', 'error'); } } }, 'Restore')));
 }
 
 async function serverBackups(body) {
@@ -8001,6 +8254,14 @@ const { state, afterLogin, route } = __req("public/js/main.js");
 const { lungs } = __req("public/js/viz.js");
 
 async function auth(root) {
+  if (window.__COPD_LOCAL__) {
+    mount(root, h('div', { class: 'authwrap' },
+      h('div', { class: 'hero' }, lungs({ size: 120 }), h('h1', null, state.pub?.appName || 'COPD Clinical Management'),
+        h('a', { class: 'btn sos lg', href: '#/emergency' }, 'Emergency quick mode (no patient records)'), h('a', { class: 'btn ghost', href: '#/calc' }, 'Calculators'), h('a', { class: 'btn ghost', href: '#/learn' }, 'Learn')),
+      h('div', { class: 'card' }, h('h2', null, 'Patient records are locked'), h('p', { class: 'muted' }, 'Unlock with your passcode to see patients and records.'),
+        h('button', { class: 'btn primary lg', type: 'button', onclick: () => { location.hash = '#/'; location.reload(); } }, 'Unlock'))));
+    return;
+  }
   const needsSetup = !!state.pub?.needsSetup;
   const err = h('div', { class: 'redbox', hidden: true, role: 'alert' });
   const showErr = (m) => { err.hidden = false; err.textContent = m; };

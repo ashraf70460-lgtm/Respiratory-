@@ -9,7 +9,7 @@ name: Android app (APK)
 on:
   push:
     branches: [main]
-    paths: ['android/**', '.github/workflows/android-apk.yml']
+    paths: ['android/**', '!android/**/*.md', '.github/workflows/android-apk.yml']
   workflow_dispatch:
 
 permissions:
