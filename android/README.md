@@ -3,7 +3,6 @@
 A small Android app that opens https://copd-gold2026.vercel.app full screen, with its own icon.
 
 - **Download:** https://github.com/ashraf70460-lgtm/Respiratory-/releases/latest/download/COPD-GOLD.apk
-  (works only after the first successful build; see *Set up the signing key* below)
 - **Install:** open the link on the phone, open the downloaded file, allow "Install unknown apps" for the browser or Files app if asked, tap Install.
 - **Updates:** GOLD content and app changes published on Vercel reach the app automatically (the site's version check).
   A new APK is only needed when this `android/` folder changes; install it over the old one and patients are kept.

@@ -17,8 +17,7 @@ The site is an installable web app (PWA): `manifest.webmanifest`, `sw.js` (offli
 - Windows / Mac / Chromebook (Chrome or Edge): click the install icon in the address bar, or the **Install app** button in the app.
 - Android (Chrome): menu ⋮ > Add to Home screen > Install.
 - iPhone / iPad (Safari): Share > Add to Home Screen.
-- Android app file (APK): not published yet. It is built on GitHub once the signing key is set up (steps in
-  `android/README.md`); then it downloads from the repository's Releases page. Until then, use Add to Home screen above.
+- Android app file (APK): download [COPD-GOLD.apk](https://github.com/ashraf70460-lgtm/Respiratory-/releases/latest/download/COPD-GOLD.apk), open it, tap Install. Details in `android/README.md`.
 
 ## Patient summary, care plan and PDF
 Each patient chart has **Summary & PDF**: a GOLD 2027 file-completeness check, clinical summary,
